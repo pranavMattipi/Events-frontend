@@ -24,10 +24,12 @@ export default function JoinEvent() {
   const [mobile, setMobile] = useState("");
   const [age, setAge] = useState("");
   const [screenshot, setScreenshot] = useState(null);
-  const [screenshotPreview, setScreenshotPreview] = useState(null); // <-- added
+  const [screenshotPreview, setScreenshotPreview] = useState(null);
   const [loading, setLoading] = useState(false);
   const [msg, setMsg] = useState(null);
   const [error, setError] = useState(null);
+  const [submitted, setSubmitted] = useState(false);
+  const [isEditing, setIsEditing] = useState(false);
 
   // cleanup preview URL on change/unmount
   useEffect(() => {
@@ -43,7 +45,6 @@ export default function JoinEvent() {
         const res = await fetch(`${API_BASE}/api/events/${id}`);
         if (!res.ok) throw new Error("Failed to load event");
         const data = await res.json();
-        // Assuming host and location are populated, or handle null/undefined
         setEvent(data);
       } catch (err) {
         setError(err.message || "Error loading event");
@@ -56,17 +57,11 @@ export default function JoinEvent() {
     e.preventDefault();
     setLoading(true);
     setError(null);
+    setMsg(null);
 
-    // immediate feedback requested by user
-    setMsg("your payment will proceed");
-
-    // Determine if a payment is expected (Stripe or QR image exists)
     const isPaymentExpected = event?.price > 0 || event?.qrPaymentImage;
-
-    // Frontend validation to ensure a screenshot is provided if payment is required
     if (isPaymentExpected && !screenshot) {
       setError("Payment is required. Please upload a screenshot of your payment.");
-      setMsg(null); // clear the message if validation fails
       setLoading(false);
       return;
     }
@@ -89,17 +84,12 @@ export default function JoinEvent() {
         throw new Error(body.message || "Failed to register");
       }
 
-      // update message on success
-      setMsg("Registration received — you will get a confirmation message shortly.");
-      // clear form / preview:
-      setScreenshot(null);
-      if (screenshotPreview) {
-        URL.revokeObjectURL(screenshotPreview);
-        setScreenshotPreview(null);
-      }
+      // ✅ Success message and switch to view mode
+      setMsg("Registration uploaded successfully! You will receive a confirmation message soon.");
+      setSubmitted(true);
+      setIsEditing(false);
     } catch (err) {
       setError(err.message || "Error registering");
-      setMsg(null);
     } finally {
       setLoading(false);
     }
@@ -153,8 +143,7 @@ export default function JoinEvent() {
         maximumFractionDigits: 2,
       }).format(event.price / 100)
     : "Free";
-    
-  // Determine if a payment is expected (Stripe or QR image exists)
+
   const isPaymentExpected = event?.price > 0 || event?.qrPaymentImage;
 
   return (
@@ -203,121 +192,144 @@ export default function JoinEvent() {
             </p>
           </>
         )}
-        
-        {/* ⭐ NEW SECTION ADDED HERE: QR Payment Image Display and Instructions ⭐ */}
+
         {event.qrPaymentImage && (
           <div className="mb-6 border p-4 rounded-lg bg-gray-50 flex flex-col items-center text-center">
             <h3 className="text-lg font-bold text-gray-800 mb-3">
               Scan to Pay ({priceDisplay})
             </h3>
             <p className="text-sm text-gray-600 mb-3 max-w-sm">
-              Please **scan the QR code** below to make your payment, then fill out the form and **upload a screenshot** of the successful transaction.
+              Please scan the QR code below to make your payment, then fill out the form and upload a screenshot of the successful transaction.
             </p>
-            <img 
-              src={event.qrPaymentImage} 
-              alt="QR Payment Code" 
+            <img
+              src={event.qrPaymentImage}
+              alt="QR Payment Code"
               className="max-w-[200px] h-auto rounded-md shadow-lg border border-gray-200"
             />
           </div>
         )}
-        
-        <form onSubmit={submit} className="space-y-4 mb-4" encType="multipart/form-data">
-          {/* Name */}
-          <input
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
-            placeholder="Your name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
 
-          {/* Email */}
-          <input
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
-            placeholder="Your email"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
+        {/* ✅ Toggle between FORM and READ-ONLY view */}
+        {!submitted || isEditing ? (
+          <form onSubmit={submit} className="space-y-4 mb-4" encType="multipart/form-data">
+            <input
+              className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
+              placeholder="Your name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              required
+            />
+            <input
+              className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
+              placeholder="Your email"
+              type="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              required
+            />
+            <input
+              className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
+              placeholder="Your mobile number"
+              type="tel"
+              pattern="[0-9]{10}"
+              title="Enter a valid 10-digit mobile number"
+              value={mobile}
+              onChange={(e) => setMobile(e.target.value)}
+              required
+            />
+            <input
+              className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
+              placeholder="Your age"
+              type="number"
+              value={age}
+              onChange={(e) => setAge(e.target.value)}
+              required
+            />
 
-          {/* Mobile */}
-          <input
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
-            placeholder="Your mobile number"
-            type="tel"
-            pattern="[0-9]{10}"
-            title="Enter a valid 10-digit mobile number"
-            value={mobile}
-            onChange={(e) => setMobile(e.target.value)}
-            required
-          />
+            {isPaymentExpected && (
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">
+                  Upload Screenshot of Payment (Required)
+                </label>
+                <input
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0] || null;
+                    if (screenshotPreview) URL.revokeObjectURL(screenshotPreview);
+                    setScreenshot(f);
+                    setScreenshotPreview(f ? URL.createObjectURL(f) : null);
+                  }}
+                  className="block w-full text-sm text-gray-600 border border-gray-300 rounded-lg cursor-pointer focus:outline-none"
+                  required={isPaymentExpected}
+                />
+                {screenshotPreview && (
+                  <div className="mt-3">
+                    <p className="text-sm text-gray-600 mb-2">Payment screenshot preview:</p>
+                    <img
+                      src={screenshotPreview}
+                      alt="Payment screenshot preview"
+                      className="max-w-sm w-full object-contain rounded-md border"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
 
-          {/* Age */}
-          <input
-            className="w-full px-4 py-2 border rounded-lg focus:ring-2 focus:ring-purple-300 outline-none"
-            placeholder="Your age"
-            type="number"
-            value={age}
-            onChange={(e) => setAge(e.target.value)}
-            required
-          />
-
-          {/* Screenshot Upload - Required if payment is expected */}
-          {isPaymentExpected && (
-            <div>
-              <label className="block text-sm font-medium text-gray-700 mb-1">
-                Upload Screenshot of Payment **(Required)**
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const f = e.target.files?.[0] || null;
-                  // revoke previous preview URL
-                  if (screenshotPreview) {
-                    URL.revokeObjectURL(screenshotPreview);
-                  }
-                  setScreenshot(f);
-                  setScreenshotPreview(f ? URL.createObjectURL(f) : null);
-                }}
-                className="block w-full text-sm text-gray-600 border border-gray-300 rounded-lg cursor-pointer focus:outline-none"
-                required={isPaymentExpected} // Make required if payment is expected
-              />
-              <p className="text-xs text-gray-500 mt-1">
-                Please upload a screenshot of your payment confirmation (for Stripe or QR payment).
-              </p>
-
-              {/* Preview */}
-              {screenshotPreview && (
-                <div className="mt-3">
-                  <p className="text-sm text-gray-600 mb-2">Payment screenshot preview:</p>
-                  <img
-                    src={screenshotPreview}
-                    alt="Payment screenshot preview"
-                    className="max-w-sm w-full object-contain rounded-md border"
-                  />
-                </div>
+            <div className="flex gap-3 items-center">
+              <button
+                type="submit"
+                disabled={loading}
+                className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-60"
+              >
+                {loading ? "Saving…" : "Save Registration"}
+              </button>
+              {submitted && (
+                <button
+                  type="button"
+                  onClick={() => setIsEditing(false)}
+                  className="px-4 py-2 bg-gray-300 text-gray-800 rounded-lg hover:bg-gray-400"
+                >
+                  Cancel
+                </button>
               )}
             </div>
-          )}
-          
-          {/* Buttons - only Save Registration */}
-          <div className="flex gap-3 items-center">
+
+            {msg && <p className="text-sm text-green-600 mt-2">{msg}</p>}
+            {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+          </form>
+        ) : (
+          <div className="space-y-3 border rounded-lg p-4 bg-gray-50 mb-4">
+            <h3 className="text-lg font-semibold text-gray-800 mb-2">Your Information</h3>
+            <p><strong>Name:</strong> {name}</p>
+            <p><strong>Email:</strong> {email}</p>
+            <p><strong>Mobile:</strong> {mobile}</p>
+            <p><strong>Age:</strong> {age}</p>
+            {screenshotPreview && (
+              <div>
+                <p className="font-medium text-gray-700 mb-1">Uploaded Payment Screenshot:</p>
+                <img
+                  src={screenshotPreview}
+                  alt="Payment screenshot"
+                  className="max-w-sm w-full object-contain rounded-md border"
+                />
+              </div>
+            )}
+
+            {/* ✅ Confirmation text after successful submission */}
+            <p className="text-green-700 text-sm mt-3">
+              ✅ You will receive a confirmation message soon. You can edit your details if you want.
+            </p>
+
             <button
-              type="submit"
-              disabled={loading}
-              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:opacity-60"
+              onClick={() => setIsEditing(true)}
+              className="px-4 py-2 bg-purple-600 text-white rounded-lg hover:bg-purple-700"
             >
-              {loading ? "Saving…" : "Save Registration"}
+              Edit Info
             </button>
           </div>
-
-          {msg && <p className="text-sm text-green-600 mt-2">{msg}</p>}
-          {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
-        </form>
+        )}
       </div>
     </div>
   );
 }
-// END OF FILE
