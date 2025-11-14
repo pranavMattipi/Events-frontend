@@ -2,7 +2,7 @@
 const API_BASE =
   (typeof process !== "undefined" && process.env && process.env.REACT_APP_API_URL) ||
   (typeof window !== "undefined" && window.REACT_APP_API_URL) ||
-  "http://localhost:8000";
+  "https://events-backend-plum.vercel.app"; // ← fallback to deployed backend
 
 function buildUrl(path, params) {
   if (!params) return `${API_BASE}${path}`;
@@ -55,3 +55,4 @@ export async function joinEvent(id, payload = {}) {
     body: form,
   });
   return handleRes(res);
+}
